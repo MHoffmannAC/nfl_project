@@ -73,7 +73,7 @@ def initialize_game() -> None:
             "pl_all_teams",
             query_db(
                 sql_engine,
-                "SELECT name, logo FROM teams WHERE `name` NOT IN ('Afc', 'Nfc', 'TBD');",
+                "SELECT name, logo FROM teams WHERE name NOT IN ('Afc', 'Nfc', 'TBD');",
             ),
         )
         _init_server_state(

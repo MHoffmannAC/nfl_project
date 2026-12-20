@@ -4,13 +4,14 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
 import pandas as pd
+import psycopg2.extensions
 import requests
 from bs4 import BeautifulSoup
 from profanity_check import predict
 from sqlalchemy import (
     BigInteger,
-    Boolean,
     Column,
     DateTime,
     Float,
@@ -18,14 +19,15 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Integer,
     MetaData,
+    SmallInteger,
     String,
     Table,
     Text,
-    Time,
     UniqueConstraint,
     create_engine,
     text,
 )
+from sqlalchemy.dialects.postgresql import INTERVAL
 from sqlalchemy.engine import Engine
 
 import streamlit as st
@@ -33,20 +35,59 @@ import streamlit as st
 logger = logging.getLogger(__name__)
 
 
-def create_sql_engine(*, no_db: bool = False) -> Engine:
-    if no_db:
-        sql_engine = create_engine(
-            f"mysql+pymysql://avnadmin:{st.secrets['aiven_pwd']}@mysql-nfl-mhoffmann-nfl.b.aivencloud.com:10448",
-            pool_size=20,
-            max_overflow=50,
+def _register_numpy_adapters() -> None:
+    """Let psycopg2 take numpy scalars as parameters (e.g. from `row.to_dict()`).
+
+    pymysql quietly sent them as strings; psycopg2 raises "can't adapt type".
+    """
+    for np_type in (
+        np.int8,
+        np.int16,
+        np.int32,
+        np.int64,
+        np.uint8,
+        np.uint16,
+        np.uint32,
+        np.uint64,
+    ):
+        psycopg2.extensions.register_adapter(
+            np_type,
+            lambda v: psycopg2.extensions.AsIs(int(v)),
         )
-    else:
-        sql_engine = create_engine(
-            f"mysql+pymysql://avnadmin:{st.secrets['aiven_pwd']}@mysql-nfl-mhoffmann-nfl.b.aivencloud.com:10448/nfl",
-            pool_size=20,
-            max_overflow=50,
-        )
-    return sql_engine
+    psycopg2.extensions.register_adapter(
+        np.bool_,
+        lambda v: psycopg2.extensions.AsIs(int(v)),
+    )
+    psycopg2.extensions.register_adapter(
+        np.float32,
+        lambda v: psycopg2.extensions.adapt(float(v)),
+    )
+
+
+def postgres_url(service_uri: str) -> str:
+    """Aiven's Service URI (postgres://...) with the psycopg2 driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if service_uri.startswith(prefix):
+            return "postgresql+psycopg2://" + service_uri.removeprefix(prefix)
+    return service_uri
+
+
+@st.cache_resource
+def create_sql_engine() -> Engine:
+    """One engine per process: Aiven Postgres allows far fewer connections than MySQL did.
+
+    Tables live in the schema `nfl`; it comes first on the search path, so SQL can
+    name tables with or without `nfl.`. Mixed-case columns must be double-quoted
+    ("homeScore"): Postgres lowercases unquoted names.
+    """
+    _register_numpy_adapters()
+    return create_engine(
+        postgres_url(st.secrets["postgres_url"]),
+        connect_args={"options": "-csearch_path=nfl,public"},
+        pool_size=5,
+        max_overflow=5,
+        pool_pre_ping=True,
+    )
 
 
 def initialize_database(sql_engine: Engine) -> None:
@@ -80,7 +121,7 @@ def initialize_database(sql_engine: Engine) -> None:
         Column("jersey", Integer, nullable=True),
         Column("position_id", Integer, ForeignKey("positions.position_id")),
         Column("experience", Integer),
-        Column("active", Boolean),
+        Column("active", SmallInteger),  # 0/1
         Column("status_id", Integer, ForeignKey("playerstatuses.status_id")),
         Column("college_id", Integer, ForeignKey("colleges.college_id")),
     )
@@ -131,7 +172,7 @@ def initialize_database(sql_engine: Engine) -> None:
         "games",
         metadata,
         Column("game_id", Integer, primary_key=True),
-        Column("date", DateTime(timezone=True)),
+        Column("date", DateTime),
         Column("name", String(255)),
         Column("season", Integer),
         Column("game_type", String(100)),
@@ -173,12 +214,12 @@ def initialize_database(sql_engine: Engine) -> None:
         Column("homeScore", Integer),
         Column("awayScore", Integer),
         Column("quarter", Integer),
-        Column("clock", Time),
-        Column("offenseAtHome", Boolean),
+        Column("clock", INTERVAL),  # read back as timedelta, like MySQL TIME
+        Column("offenseAtHome", SmallInteger),  # 0/1
         Column("down", Integer),
         Column("distance", Integer),
         Column("yardsToEndzone", Integer),
-        Column("possessionChange", Boolean),
+        Column("possessionChange", SmallInteger),  # 0/1
         Column("next_down", Integer),
         Column("next_distance", Integer),
         Column("next_yardsToEndzone", Integer),
@@ -209,7 +250,7 @@ def initialize_database(sql_engine: Engine) -> None:
         Column("news_id", Integer, primary_key=True),
         Column("headline", String(255), nullable=False),
         Column("description", String(1000), nullable=False),
-        Column("published", DateTime(timezone=True), nullable=False),
+        Column("published", DateTime, nullable=False),
         Column("story", Text, nullable=False),
     )
 
@@ -283,7 +324,7 @@ def append_or_update_rows(
             )
         for idx, row in existing_rows.iterrows():
             update_dict = row.to_dict()
-            set_clause = ", ".join([f"{col} = :{col}" for col in update_dict])
+            set_clause = ", ".join([f'"{col}" = :{col}' for col in update_dict])
             query = f"UPDATE {table} SET {set_clause} WHERE {id_column} = :id"  # TODO: Check safer option  #noqa: S608
             query_db(sql_engine, query, **update_dict, id=int(idx))
 
@@ -293,11 +334,10 @@ def query_db(
     query: str,
     **params: Mapping[str, Any],
 ) -> list[dict[str, Any]] | None:
-    with sql_engine.connect() as conn:
+    with sql_engine.begin() as conn:  # commits, also for INSERT ... RETURNING
         result = conn.execute(text(query), params)
         if result.returns_rows:
             return [dict(row) for row in result.mappings()]
-        conn.commit()
     return None
 
 
@@ -487,15 +527,15 @@ def _process_plays_for_drive(
             not game_df.empty
             and int(offense_team_id) == game_df["home_team_id"].to_numpy()[0]
         ):
-            play["offenseAtHome"] = True
+            play["offenseAtHome"] = 1
         else:
-            play["offenseAtHome"] = False
+            play["offenseAtHome"] = 0
 
         next_team_id = play_data.get("end", {}).get("team", {}).get("id")
         if next_team_id is None:
             play["possessionChange"] = None
         else:
-            play["possessionChange"] = next_team_id != offense_team_id
+            play["possessionChange"] = int(next_team_id != offense_team_id)
 
         plays.append(play)
         playtypes.append(play_data.get("type", {}))
@@ -697,7 +737,7 @@ def update_game(
     game_df: pd.Series,
     sql_engine: Engine,
 ) -> None:
-    set_clause = ", ".join([f"{col} = :{col}" for col in game_df.index])
+    set_clause = ", ".join([f'"{col}" = :{col}' for col in game_df.index])
     query = f"UPDATE games SET {set_clause} WHERE game_id = :game_id"  # noqa: S608  # TODO: Check safer option
     params = game_df.to_dict()
     params["game_id"] = game_id
@@ -951,7 +991,9 @@ def _process_player(player_data: dict, team_id: int) -> tuple[dict, str, dict]:
         "jersey": player_data.get("jersey"),
         "position_id": player_data.get("position", {}).get("id"),
         "experience": player_data.get("experience", {}).get("years"),
-        "active": player_data.get("active"),
+        "active": None
+        if player_data.get("active") is None
+        else int(player_data["active"]),
         "status_id": player_data.get("status", {}).get("id"),
         "college_id": None,
     }

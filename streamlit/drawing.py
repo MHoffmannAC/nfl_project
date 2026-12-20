@@ -233,7 +233,7 @@ if st.session_state.get("roles", False) == "admin":
     st.subheader("Display Logos from database", anchor=False)
     logos_limits = query_db(
         sql_engine,
-        "SELECT MIN(logo_id) as 'min', MAX(logo_id) as 'max' FROM logos",
+        'SELECT MIN(logo_id) AS "min", MAX(logo_id) AS "max" FROM logos',
     )
     selected_range = st.slider(
         "Select Id range",

@@ -220,7 +220,9 @@ if st.session_state["choice"] == "Live Game":
 
     with st.spinner("Updating Database"):
         update_week_cached(week, season, game_type, sql_engine)
-        running_games = query_db(sql_engine, "SELECT * FROM games WHERE game_status=2;")
+        running_games = query_db(
+            sql_engine, "SELECT * FROM games WHERE game_status = '2';"
+        )
 
     st.subheader("Live Game", anchor=False)
     game_mapping = {game["name"]: game for game in running_games}

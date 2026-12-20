@@ -17,7 +17,7 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     standings_df = pd.DataFrame(
         query_db(
             sql_engine,
-            "SELECT * FROM games WHERE season = :current_season AND game_type = 'regular-season' AND game_status = 3",
+            "SELECT * FROM games WHERE season = :current_season AND game_type = 'regular-season' AND game_status = '3'",
             current_season=current_season,
         ),
     )

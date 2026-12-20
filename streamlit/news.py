@@ -33,7 +33,7 @@ summary_chain = create_llm()
 
 news = query_db(
     sql_engine,
-    "SELECT * FROM news WHERE published >= NOW() - INTERVAL 7 DAY ORDER BY published DESC;",
+    "SELECT * FROM news WHERE published >= NOW() - INTERVAL '7 days' ORDER BY published DESC;",
 )
 
 if "news_infos" not in server_state:

@@ -12,11 +12,11 @@ from sqlalchemy import (
     TIMESTAMP,
     func,
     select,
-    insert,
     update,
     delete,
     text,
 )
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from sources.sql import create_sql_engine
@@ -63,14 +63,14 @@ def run_game():
             stmt_save = (
                 insert(save_data_table)
                 .values(username=username, state_json=state_json)
-                .prefix_with("IGNORE")
+                .on_conflict_do_nothing()  # was MySQL INSERT IGNORE
             )
 
             # Save leaderboard info
             stmt_leader = (
                 insert(leaderboard_table)
                 .values(username=username, fans=fans)
-                .prefix_with("IGNORE")
+                .on_conflict_do_nothing()
             )
 
             session.execute(stmt_save)

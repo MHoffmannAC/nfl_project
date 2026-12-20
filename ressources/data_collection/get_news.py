@@ -7,9 +7,12 @@ import pandas as pd
 import sys
 import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
-from keys import aiven_pwd 
+from keys import postgres_url  # Aiven's Service URI: postgres://avnadmin:...@...:.../defaultdb?sslmode=require
 
-sql_engine = create_engine(f"mysql+pymysql://avnadmin:{aiven_pwd}@mysql-nfl-mhoffmann-nfl.b.aivencloud.com:10448/nfl", pool_size=20, max_overflow=50)
+sql_engine = create_engine(
+    postgres_url.replace("postgres://", "postgresql+psycopg2://", 1),
+    connect_args={"options": "-csearch_path=nfl,public"},  # tables live in the schema nfl
+)
 
 def get_existing_ids(sql_engine, table, id_column):
     result = sql_engine.connect().execute(text(f"SELECT {id_column} FROM {table}"))

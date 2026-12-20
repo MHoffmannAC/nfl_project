@@ -116,12 +116,12 @@ def team_page(team_id: int) -> None:
     players = query_db(
         sql_engine,
         """
-        SELECT players.player_id, CONCAT(players.firstName, ' ', players.lastName) AS name,
+        SELECT players.player_id, CONCAT(players."firstName", ' ', players."lastName") AS name,
                positions.position_id, positions.name AS positions, players.picture
         FROM players
         JOIN positions ON players.position_id = positions.position_id
         WHERE players.team_id = :team_id
-        ORDER BY players.lastName, players.firstName
+        ORDER BY players."lastName", players."firstName"
         """,
         team_id=team_id,
     )
@@ -194,7 +194,7 @@ def list_colleges() -> None:
     else:
         colleges = query_db(
             sql_engine,
-            "SELECT college_id, name FROM colleges WHERE name LIKE :selected_letters ORDER BY name ASC",
+            "SELECT college_id, name FROM colleges WHERE name ILIKE :selected_letter ORDER BY name ASC",
             selected_letter=f"{selected_letter}%",
         )
 
@@ -283,19 +283,21 @@ def list_players() -> None:
     if selected_letter is None:
         players = query_db(
             sql_engine,
-            """SELECT player_id, CONCAT(players.firstName, ' ', players.lastName) AS name
+            """SELECT player_id, CONCAT(players."firstName", ' ', players."lastName") AS name
                FROM players
                WHERE team_id IS NOT NULL
-               ORDER BY players.lastName, players.firstName""",
+               ORDER BY players."lastName", players."firstName"
+            """,
         )
     else:
         players = query_db(
             sql_engine,
-            """SELECT player_id, CONCAT(players.firstName, ' ', players.lastName) AS name
+            """SELECT player_id, CONCAT(players."firstName", ' ', players."lastName") AS name
                FROM players
-               WHERE players.lastName LIKE :selected_letter
+               WHERE players."lastName" ILIKE :selected_letter
                AND team_id IS NOT NULL
-               ORDER BY players.lastName, players.firstName""",
+               ORDER BY players."lastName", players."firstName"
+            """,
             selected_letter=f"{selected_letter}%",
         )
 
@@ -341,11 +343,12 @@ def position_page(position_id: int) -> None:
 
     players = query_db(
         sql_engine,
-        """SELECT player_id, CONCAT(players.firstName, ' ', players.lastName) AS name
+        """SELECT player_id, CONCAT(players."firstName", ' ', players."lastName") AS name
            FROM players 
            WHERE position_id = :position_id
            AND team_id IS NOT NULL
-           ORDER BY players.lastName, players.firstName""",
+           ORDER BY players."lastName", players."firstName"
+            """,
         position_id=position_id,
     )
 
@@ -387,7 +390,7 @@ def player_page(player_id: int) -> None:
         player = query_db(
             sql_engine,
             """
-            SELECT CONCAT(players.firstName, ' ', players.lastName) AS full_name,
+            SELECT CONCAT(players."firstName", ' ', players."lastName") AS full_name,
                 teams.team_id, teams.name AS team_name,
                 positions.position_id, positions.name AS position_name,
                 players.jersey, players.experience, playerstatuses.name AS status,
@@ -503,11 +506,12 @@ def college_page(college_id: int) -> None:
         st.write("Current players in the NFL:")
         players = query_db(
             sql_engine,
-            """SELECT player_id, CONCAT(players.firstName, ' ', players.lastName) AS name
+            """SELECT player_id, CONCAT(players."firstName", ' ', players."lastName") AS name
                FROM players
                WHERE college_id = :college_id
                AND team_id IS NOT NULL
-               ORDER BY players.lastName, players.firstName""",
+               ORDER BY players."lastName", players."firstName"
+            """,
             college_id=college_id,
         )
 

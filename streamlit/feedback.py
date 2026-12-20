@@ -57,7 +57,7 @@ if st.session_state.get("roles", False) == "admin":
     st.subheader("Admin settings", anchor=False)
     feedback_limits = query_db(
         sql_engine,
-        "SELECT MIN(feedback_id) as 'min', MAX(feedback_id) as 'max' FROM feedbacks",
+        'SELECT MIN(feedback_id) AS "min", MAX(feedback_id) AS "max" FROM feedbacks',
     )
     cols = st.columns([1, 1])
     with cols[0]:

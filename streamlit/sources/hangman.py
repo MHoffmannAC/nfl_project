@@ -213,17 +213,17 @@ lang_dict = {
         "msg_toggle_hints": "Allow hints",
         "difficulties": {
             "Team names (Very Easy)": (
-                "SELECT name FROM teams WHERE `name` NOT IN ('Afc', 'Nfc', 'TBD');",
+                "SELECT name FROM teams WHERE name NOT IN ('Afc', 'Nfc', 'TBD');",
                 "name",
             ),
             "Team locations (Easy)": (
-                "SELECT location FROM teams WHERE `name` NOT IN ('Afc', 'Nfc', 'TBD');",
+                "SELECT location FROM teams WHERE name NOT IN ('Afc', 'Nfc', 'TBD');",
                 "location",
             ),
             "Player positions (medium)": ("SELECT name FROM positions;", "name"),
             "College mascots (hard)": ("SELECT mascot FROM colleges;", "mascot"),
             "Player names (very hard)": (
-                "SELECT CONCAT(firstName, ' ', lastName) AS player_name FROM players;",
+                """SELECT CONCAT("firstName", ' ', "lastName") AS player_name FROM players;""",
                 "player_name",
             ),
         },
@@ -267,17 +267,17 @@ lang_dict = {
         "msg_toggle_hints": "Hinweise zulassen",
         "difficulties": {
             "Teamnamen (Sehr einfach)": (
-                "SELECT name FROM teams WHERE `name` NOT IN ('Afc', 'Nfc', 'TBD');",
+                "SELECT name FROM teams WHERE name NOT IN ('Afc', 'Nfc', 'TBD');",
                 "name",
             ),
             "Teamorte (einfach)": (
-                "SELECT location FROM teams WHERE `name` NOT IN ('Afc', 'Nfc', 'TBD');",
+                "SELECT location FROM teams WHERE name NOT IN ('Afc', 'Nfc', 'TBD');",
                 "location",
             ),
             "Spielpositionen (mittel)": ("SELECT name FROM positions;", "name"),
             "Collegemaskotchen (schwer)": ("SELECT mascot FROM colleges;", "mascot"),
             "Spielernamen (sehr schwer)": (
-                "SELECT CONCAT(firstName, ' ', lastName) AS player_name FROM players;",
+                """SELECT CONCAT("firstName", ' ', "lastName") AS player_name FROM players;""",
                 "player_name",
             ),
         },

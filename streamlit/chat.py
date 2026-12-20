@@ -350,18 +350,15 @@ if selected_room_value:
                 if message_text:
                     if predict([message_text]) == 0:
                         timestamp = datetime.now(timezone.utc).replace(tzinfo=None)
-                        query_db(
+                        message_id = query_db(
                             sql_engine,
                             """INSERT INTO chat (room_name, username, message_text, timestamp)
-                               VALUES (:room_name, :username, :message_text, :timestamp);""",
+                               VALUES (:room_name, :username, :message_text, :timestamp)
+                               RETURNING message_id;""",
                             room_name=room_key,
                             username=st.session_state["chat_username"],
                             message_text=message_text,
                             timestamp=timestamp,
-                        )
-                        message_id = query_db(
-                            sql_engine,
-                            "SELECT LAST_INSERT_ID() as message_id;",
                         )[0]["message_id"]
                         new_message = {
                             "message_id": message_id,

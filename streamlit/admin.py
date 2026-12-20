@@ -31,7 +31,7 @@ elif st.session_state.get("user_timezone_rerun", False):
 def _get_games_df(season, week, game_type):
     games = query_db(
         sql_engine,
-        "SELECT g.date as date, CONCAT(h.abbreviation,' vs. ', a.abbreviation) as game, CONCAT(g.home_team_score, ':', away_team_score) as score, g.game_status AS 'status' FROM games g JOIN teams h ON g.home_team_id=h.team_id JOIN teams a ON g.away_team_id=a.team_id WHERE (season=:season AND week=:week AND game_type=:game_type) or (game_status = 2) ORDER BY date;",
+        "SELECT g.date as date, CONCAT(h.abbreviation,' vs. ', a.abbreviation) as game, CONCAT(g.home_team_score, ':', away_team_score) as score, g.game_status AS status FROM games g JOIN teams h ON g.home_team_id=h.team_id JOIN teams a ON g.away_team_id=a.team_id WHERE (season=:season AND week=:week AND game_type=:game_type) or (game_status = '2') ORDER BY date;",
         season=int(season),
         week=int(week),
         game_type=str(game_type),
@@ -112,7 +112,7 @@ def news_tile():
     st.header("News")
     news = query_db(
         sql_engine,
-        "SELECT headline, published FROM news WHERE published >= NOW() - INTERVAL 7 DAY ORDER BY published DESC LIMIT 20;",
+        "SELECT headline, published FROM news WHERE published >= NOW() - INTERVAL '7 days' ORDER BY published DESC LIMIT 20;",
     )
     st.dataframe(
         pd.DataFrame(news),

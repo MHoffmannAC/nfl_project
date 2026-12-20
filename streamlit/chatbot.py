@@ -86,7 +86,7 @@ def build_news_vector_db() -> FAISS:
 
     news_rows = query_db(
         sql_engine,
-        "SELECT headline, story FROM news WHERE published >= NOW() - INTERVAL 7 DAY",
+        "SELECT headline, story FROM news WHERE published >= NOW() - INTERVAL '7 days'",
     )
     embeddings = HuggingFaceEmbeddings(model_name=embedding_model)
     docs = chunk_news(news_rows)
