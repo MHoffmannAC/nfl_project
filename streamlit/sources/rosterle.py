@@ -424,7 +424,7 @@ def run_game() -> None:
                     <div style="font-size: 0.7rem; color: #8b949e; text-transform: uppercase;">The Secret Player was</div>
                     <div style="font-size: 1.4rem; font-weight: 900; color: white;">{secret_player["player_name"]}</div>
                     <div style="font-size: 1.0rem; font-weight: 900; color: white;">{secret_player["position"]} for the {secret_player["team_name"]} ({secret_player["division"]})</div>
-                    <div style="font-size: 0.8rem; color: #3fb950; margin-top: 4px;">Guessed correctly by <b>{shared["round_winner"]}</b></div>
+                    <div style="font-size: 0.8rem; color: #3fb950; margin-top: 4px;">Guessed correctly by <b>{html.escape(str(shared["round_winner"]))}</b></div>
                 </div>
             """,
                 unsafe_allow_html=True,
@@ -443,7 +443,7 @@ def run_game() -> None:
                         f"""
                     <div class="leaderboard-row">
                         <span class="lb-rank">#{i + 1}</span>
-                        <span class="lb-user {"lb-winner" if is_winner_row else ""}">{user}</span>
+                        <span class="lb-user {"lb-winner" if is_winner_row else ""}">{html.escape(str(user))}</span>
                         <span class="lb-points">{pts} pts</span>
                     </div>
                     """,

@@ -4,6 +4,7 @@ from langchain.chains.base import Chain
 from langchain.prompts import PromptTemplate
 from langchain_groq import ChatGroq
 from sources.sql import create_sql_engine, get_news, query_db
+from sources.utils import is_logged_in
 from streamlit_server_state import no_rerun, server_state, server_state_lock
 
 import streamlit as st
@@ -31,6 +32,13 @@ def create_llm() -> Chain:
 
 summary_chain = create_llm()
 
+
+@st.cache_data(show_spinner="Summarizing...", ttl="7d", max_entries=500)
+def summarize(news_id: int, style_prompt: str, _story: str) -> str:  # noqa: ARG001 (news_id is the cache key)
+    """One LLM call per news item and style; reruns reuse the cached summary."""
+    return summary_chain.invoke({"text": _story, "style": style_prompt}).content
+
+
 news = query_db(
     sql_engine,
     "SELECT * FROM news WHERE published >= NOW() - INTERVAL '7 days' ORDER BY published DESC;",
@@ -56,6 +64,17 @@ st.write(
 )
 
 
+def custom_style_input() -> str:
+    """Custom styles call the LLM with free text, so they need a login."""
+    if not is_logged_in():
+        st.info("Log in to use a custom style.")
+        return ""
+    return st.text_input(
+        "Enter a custom style prompt for the summary (e.g., 'Shape your response targeted at a college student who watches football occasionally and enjoys learning about the sport'):",
+        placeholder="Shape your response targeted at a college student who watches football occasionally and enjoys learning about the sport",
+    )
+
+
 @st.fragment
 def news_summary_fragment() -> None:
     headline_to_story = {i["headline"]: i["story"] for i in news}
@@ -74,11 +93,7 @@ def news_summary_fragment() -> None:
         selection_mode="single",
     )
 
-    if style == "Custom":
-        custom_style = st.text_input(
-            "Enter a custom style prompt for the summary (e.g., 'Shape your response targeted at a college student who watches football occasionally and enjoys learning about the sport'):",
-            placeholder="Shape your response targeted at a college student who watches football occasionally and enjoys learning about the sport",
-        )
+    custom_style = custom_style_input() if style == "Custom" else ""
 
     if headline is not None and not (style == "Custom" and not custom_style):
         story = headline_to_story[headline]
@@ -115,9 +130,7 @@ def news_summary_fragment() -> None:
             if ai_from_sql:
                 styled_summary = ai_from_sql
             else:
-                styled_summary = summary_chain.invoke(
-                    {"text": story, "style": prompt},
-                ).content
+                styled_summary = summarize(news_id, prompt, story)
                 if sql_column:
                     query_db(
                         sql_engine,
@@ -139,7 +152,11 @@ st.divider()
 
 @st.fragment
 def update_news_fragment() -> None:
-    if st.button("Update News"):
+    if st.button(
+        "Update News",
+        disabled=not is_logged_in(),
+        help=None if is_logged_in() else "Log in to update the news.",
+    ):
         with st.spinner(text="Loading latest news..."):
             get_news(sql_engine)
             with no_rerun, server_state_lock["news_infos"]:
