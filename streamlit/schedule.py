@@ -62,14 +62,19 @@ st.markdown(
 def _admin_all_games() -> None:
     if st.session_state.get("roles", False) == "admin" and week_concluded:  # noqa: SIM102
         if st.button("Generate Social Media Posts"):
-            week_val = inverse_week_mapping[week] if game_type == "post-season" else week
+            week_val = (
+                inverse_week_mapping[week] if game_type == "post-season" else week
+            )
             generate_game_stats_posts(season, week_val, games, teams)
+
 
 @st.fragment
 def _admin_top_games() -> None:
     if st.session_state.get("roles", False) == "admin" and week_concluded:  # noqa: SIM102
         if st.button("Generate Social Media Posts"):
-            week_val = inverse_week_mapping[week] if game_type == "post-season" else week
+            week_val = (
+                inverse_week_mapping[week] if game_type == "post-season" else week
+            )
             generate_top_games_posts(
                 winners,
                 season,
@@ -79,25 +84,19 @@ def _admin_top_games() -> None:
             )
 
 
-def _load_game(game_id: int) -> dict:
-    game = query_db(
-        sql_engine,
-        "SELECT * FROM games WHERE game_id=:game_id;",
-        game_id=game_id,
-    )[0]
-    if st.session_state.get("update_schedule", False):
-        with st.spinner(""):
-            update_running_game(game["game_id"], sql_engine, update_status=True)
-            game = query_db(
-                sql_engine,
-                "SELECT * FROM games WHERE game_id=:game_id;",
-                game_id=game_id,
-            )[0]
+def _query_game(game_id: int) -> dict:
     return query_db(
         sql_engine,
         "SELECT * FROM games WHERE game_id=:game_id;",
         game_id=game_id,
     )[0]
+
+
+def _load_game(game_id: int) -> dict:
+    if st.session_state.get("update_schedule", False):
+        with st.spinner(""):
+            update_running_game(game_id, sql_engine, update_status=True)
+    return _query_game(game_id)
 
 
 def _render_reload_button(
@@ -112,19 +111,20 @@ def _render_reload_button(
                     update_running_game(game_id, sql_engine, update_status=True)
 
 
+def _team_attr(team_id: int, column: str, default: str = "TBD") -> str:
+    values = teams.loc[teams["team_id"] == team_id, column].to_numpy()
+    return values[0] if len(values) else default
+
+
 def _render_team_names(
     col1: st.delta_generator.DeltaGenerator,
     col2: st.delta_generator.DeltaGenerator,
     game: dict,
 ) -> None:
     with col1:
-        st.subheader(
-            teams.loc[teams["team_id"] == game["home_team_id"], "name"].to_numpy()[0],
-        )
+        st.subheader(_team_attr(game["home_team_id"], "name"))
     with col2:
-        st.subheader(
-            teams.loc[teams["team_id"] == game["away_team_id"], "name"].to_numpy()[0],
-        )
+        st.subheader(_team_attr(game["away_team_id"], "name"))
 
 
 def _get_plays_if_running(game: dict) -> pd.DataFrame | None:
@@ -195,22 +195,10 @@ def _render_win_prob(
             plot_win_probabilities(
                 plays["totalTimeLeft"],
                 probabilities,
-                teams.loc[
-                    teams["team_id"] == game["home_team_id"],
-                    "color",
-                ].to_numpy()[0],
-                teams.loc[
-                    teams["team_id"] == game["away_team_id"],
-                    "color",
-                ].to_numpy()[0],
-                teams.loc[
-                    teams["team_id"] == game["home_team_id"],
-                    "name",
-                ].to_numpy()[0],
-                teams.loc[
-                    teams["team_id"] == game["away_team_id"],
-                    "name",
-                ].to_numpy()[0],
+                _team_attr(game["home_team_id"], "color"),
+                _team_attr(game["away_team_id"], "color"),
+                _team_attr(game["home_team_id"], "name"),
+                _team_attr(game["away_team_id"], "name"),
                 postseason=(game_type == "post-season"),
             )
         else:
@@ -302,14 +290,18 @@ with col1:
         week = st.selectbox(
             "Week",
             options=week_options,
-            index=week_options.index(current_week),
+            index=week_options.index(current_week)
+            if current_week in week_options
+            else 0,
         )
     else:
         week_options = list(week_mapping.keys())
         week = st.selectbox(
             "Week",
             options=week_options,
-            index=week_options.index(inverse_week_mapping[current_week]),
+            index=week_options.index(inverse_week_mapping[current_week])
+            if current_week in inverse_week_mapping
+            else 0,
         )
 
     if isinstance(week, str):
@@ -338,7 +330,7 @@ def load_teams() -> pd.DataFrame:
     return pd.DataFrame(
         query_db(
             sql_engine,
-            "SELECT * FROM teams;",
+            "SELECT * FROM teams WHERE team_id NOT IN (-2, -1, 31, 32, 38);",
         ),
     )
 
@@ -346,7 +338,9 @@ def load_teams() -> pd.DataFrame:
 games = load_games()
 teams = load_teams()
 
-week_concluded = all(game["game_status"] == "3" for game in games)
+week_concluded = bool(games) and all(
+    int(game["game_status"]) == FINISHED_GAME for game in games
+)
 if week_concluded:
     choice = st.segmented_control(
         "Which games to display",
@@ -434,6 +428,10 @@ if choice == "All games":
 else:
     query = query_week(week, season, game_type)
     games_df = pd.DataFrame(query_db(sql_engine, query))
+    if games_df.empty:
+        st.info("No win probability data for this week yet.")
+        st.session_state["update_schedule"] = False
+        st.stop()
 
     def get_game_summary(df_game: pd.DataFrame) -> dict[str, object]:
         final = df_game.iloc[-1]
@@ -517,6 +515,9 @@ else:
     )
     upsets = summary_df[summary_df["winner"] == summary_df["underdog_team"]]
 
+    def _first(df: pd.DataFrame) -> pd.Series | None:
+        return None if df.empty else df.iloc[0]
+
     # Category winners
     winners = {
         "Biggest Blowout": summary_df.sort_values("score_diff", ascending=False).iloc[
@@ -542,14 +543,17 @@ else:
         "Biggest Upset": upsets.sort_values("underdog_wp").iloc[0]
         if not upsets.empty
         else None,
-        "Biggest Comeback": summary_df.loc[summary_df["winner"] != " Tie ", :]
-        .sort_values("winner_wp_min")
-        .iloc[0],
-        "Latest Comeback": summary_df.loc[
-            (summary_df["winner"] != " Tie ") & (summary_df["late_flip_time"].notna())
-        ]
-        .sort_values("late_flip_time", ascending=True)
-        .iloc[0],
+        "Biggest Comeback": _first(
+            summary_df.loc[summary_df["winner"] != " Tie ", :].sort_values(
+                "winner_wp_min",
+            ),
+        ),
+        "Latest Comeback": _first(
+            summary_df.loc[
+                (summary_df["winner"] != " Tie ")
+                & (summary_df["late_flip_time"].notna())
+            ].sort_values("late_flip_time", ascending=True),
+        ),
         "Most Volatile Game": summary_df.sort_values(
             "volatility",
             ascending=False,
