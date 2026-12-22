@@ -1,6 +1,17 @@
+from pathlib import Path
+from typing import Any
+
+import dill
 import pandas as pd
 
 import streamlit as st
+
+
+@st.cache_resource(show_spinner=False)
+def load_dill_model(path: str) -> Any:  # noqa: ANN401
+    """Load a pickled model once per process and share it across sessions."""
+    with Path(path).open("rb") as f:
+        return dill.load(f)  # noqa: S301 # trusted model files from this repo
 
 
 def is_logged_in() -> bool:

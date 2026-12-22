@@ -720,16 +720,58 @@ def get_probabilities(
     ).set_index("proba_id")
 
 
-def get_current_week() -> tuple[int, int, str]:
+def _skip_pro_bowl(week: int, game_type: str) -> int:
+    if game_type == "post-season" and week == 4:  # noqa: PLR2004
+        return 5  # skip Pro Bowl and show Super Bowl instead
+    return week
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _current_week_from_espn() -> tuple[int, int, str]:
+    """Raise on any failure, so that st.cache_data only keeps good answers."""
     url = "https://cdn.espn.com/core/nfl/scoreboard?xhr=1&limit=50"
     response = requests.get(url, timeout=10)
+    response.raise_for_status()
     events = response.json().get("content", {}).get("sbData", {}).get("events", [])
-    week = events[0]["week"]["number"]
-    season = events[0]["season"]["year"]
-    game_type = events[0]["season"]["slug"]
-    if game_type == "post-season" and week == 4:
-        week = 5  # skip Pro Bowl and show Super Bowl instead
-    return week, season, game_type
+    week = int(events[0]["week"]["number"])
+    season = int(events[0]["season"]["year"])
+    game_type = str(events[0]["season"]["slug"])
+    return _skip_pro_bowl(week, game_type), season, game_type
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _current_week_from_db() -> tuple[int, int, str] | None:
+    """Week of the most recent game that has started, from the games already stored."""
+    rows = query_db(
+        create_sql_engine(),
+        """
+        SELECT week, season, game_type FROM games
+        WHERE date <= NOW() AT TIME ZONE 'UTC'
+        ORDER BY date DESC LIMIT 1;
+        """,
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    week, season, game_type = int(row["week"]), int(row["season"]), row["game_type"]
+    return _skip_pro_bowl(week, game_type), season, game_type
+
+
+def get_current_week() -> tuple[int, int, str]:
+    """(week, season, game_type) of the current NFL week, cached for 10 minutes.
+
+    Asks ESPN first. When ESPN is unreachable or answers unexpectedly, falls back to
+    the latest game in the DB.
+    """
+    try:
+        return _current_week_from_espn()
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        logger.warning("ESPN current week lookup failed; using the DB", exc_info=True)
+    current = _current_week_from_db()
+    if current is None:
+        msg = "Current NFL week unknown: ESPN unreachable and no games in the DB."
+        raise RuntimeError(msg)
+    return current
 
 
 def update_game(

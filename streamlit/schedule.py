@@ -1,6 +1,3 @@
-from pathlib import Path
-
-import dill
 import numpy as np
 import pandas as pd
 import pytz
@@ -15,7 +12,7 @@ from sources.sql import (
     update_full_schedule,
     update_running_game,
 )
-from sources.utils import is_logged_in
+from sources.utils import is_logged_in, load_dill_model
 
 import streamlit as st
 
@@ -354,8 +351,7 @@ else:
 st.write("")
 st.write("")
 
-with Path("streamlit/sources/nn_regressor.pkl").open("rb") as f:
-    nn_regressor = dill.load(f)  # noqa: S301 # TODO replace with keras load
+nn_regressor = load_dill_model("streamlit/sources/nn_regressor.pkl")
 
 if choice == "All games":
     col0, col1, col2, col3, col4, col5 = st.columns([1, 1, 0.5, 0.1, 0.5, 0.5])
