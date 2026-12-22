@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
 import pandas as pd
 import pytz
@@ -13,6 +14,13 @@ from streamlit_server_state import no_rerun, server_state, server_state_lock
 import streamlit as st
 
 sql_engine = create_sql_engine()
+
+
+def is_web_url(text: str) -> bool:
+    """Only http(s) URLs may be shown as images, never local file paths."""
+    parsed = urlparse(str(text).strip())
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
 
 if "user_timezone" not in st.session_state:
     st.session_state["user_timezone"] = client_timezone()
@@ -395,9 +403,12 @@ if selected_room_value:
                     f"**{msg['chat_username']}**  \n  **[{pytz.utc.localize(msg['time']).astimezone(st.session_state['user_timezone']).strftime('%m/%d - %H:%M')}]**",
                 )
             with cols[1]:
-                try:
-                    st.image(msg["text"], width=250)
-                except:
+                if is_web_url(msg["text"]):
+                    try:
+                        st.image(msg["text"], width=250)
+                    except:
+                        st.write(f"{msg['text']}")
+                else:
                     st.write(f"{msg['text']}")
 
             if st.session_state.get("roles", False) == "admin":

@@ -15,6 +15,7 @@ from sources.sql import (
     update_full_schedule,
     update_running_game,
 )
+from sources.utils import is_logged_in
 
 import streamlit as st
 
@@ -314,7 +315,11 @@ with col1:
     if isinstance(week, str):
         week = week_mapping[week]
 with col3:
-    if st.button("Update all standings"):
+    if st.button(
+        "Update all standings",
+        disabled=not is_logged_in(),
+        help=None if is_logged_in() else "Log in to update the standings.",
+    ):
         st.session_state["update_schedule"] = True
         st.rerun()
 

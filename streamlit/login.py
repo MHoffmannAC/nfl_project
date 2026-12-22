@@ -24,7 +24,7 @@ if "authenticator" not in st.session_state:
     st.session_state["authenticator"] = stauth.Authenticate(
         credentials=st.session_state["user_data"],
         cookie_name="nfl-tools-cookie",
-        cookie_key="nfl-tools-cookie-key",
+        cookie_key=st.secrets["authenticator_cookie_key"],
         cookie_expiry_days=0,
         api_key=st.secrets["authenticator_api_key"],
     )

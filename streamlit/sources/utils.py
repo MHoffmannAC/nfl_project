@@ -3,6 +3,11 @@ import pandas as pd
 import streamlit as st
 
 
+def is_logged_in() -> bool:
+    """True when the user is logged in through `login.py` (streamlit_authenticator)."""
+    return bool(st.session_state.get("authentication_status"))
+
+
 def display_table(
     display_df: pd.DataFrame,
     highlight: int,
