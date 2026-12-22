@@ -1,3 +1,4 @@
+import shutil
 import time
 from urllib.parse import urlparse
 
@@ -61,12 +62,14 @@ def normalize_url(url: str) -> str:
 
 @st.cache_resource(show_spinner=False)
 def get_driver() -> webdriver.Chrome:
+    # Streamlit Cloud installs chromium from packages.txt; locally use regular Chrome.
+    chrome_type = (
+        ChromeType.CHROMIUM
+        if shutil.which("chromium") or shutil.which("chromium-browser")
+        else ChromeType.GOOGLE
+    )
     return webdriver.Chrome(
-        service=Service(
-            ChromeDriverManager(
-                chrome_type=ChromeType.CHROMIUM,
-            ).install(),
-        ),
+        service=Service(ChromeDriverManager(chrome_type=chrome_type).install()),
         options=options,
     )
 
