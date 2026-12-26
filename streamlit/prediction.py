@@ -2,7 +2,6 @@ import pickle
 import random
 from pathlib import Path
 
-import dill
 import numpy as np
 import pandas as pd
 from sources.long_queries import query_plays
@@ -21,6 +20,7 @@ from sources.sql import (
     update_running_game,
     update_week,
 )
+from sources.utils import load_dill_model
 from sqlalchemy.engine import Engine
 
 import streamlit as st
@@ -673,12 +673,8 @@ if (st.session_state["choice"] == "User Input (Full)") or (
         "passToRushRatio": play_data["passToRushRatio"],
     }
 
-    pkl_path = Path("streamlit/sources/nn_classifier.pkl")
-    with pkl_path.open("rb") as f:
-        nn_classifier = dill.load(f)  # TODO: replace with joblib # noqa: S301
-    pkl_path = Path("streamlit/sources/nn_encoder.pkl")
-    with pkl_path.open("rb") as f:
-        nn_encoder = dill.load(f)  # TODO: replace with joblib # noqa: S301
+    nn_classifier = load_dill_model("streamlit/sources/nn_classifier.pkl")
+    nn_encoder = load_dill_model("streamlit/sources/nn_encoder.pkl")
 
     try:
         class_probabilities = nn_classifier.predict_proba(
@@ -695,9 +691,7 @@ if (st.session_state["choice"] == "User Input (Full)") or (
         st.subheader("Play probabilities:", anchor=False)
         plot_play_probabilities(nn_encoder.categories_[0], class_probabilities)
 
-    pkl_path = Path("streamlit/sources/nn_regressor.pkl")
-    with pkl_path.open("rb") as f:
-        nn_regressor = dill.load(f)  # TODO: replace with joblib # noqa: S301
+    nn_regressor = load_dill_model("streamlit/sources/nn_regressor.pkl")
     st.divider()
     if st.session_state["choice"] == "Live Game":
         with col2:

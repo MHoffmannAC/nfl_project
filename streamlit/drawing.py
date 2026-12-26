@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-import dill
 import numpy as np
 import pandas as pd
 from PIL import Image
 from sources.sql import create_sql_engine, query_db
+from sources.utils import load_dill_model
 from sqlalchemy import text
 from streamlit_drawable_canvas import st_canvas
 from streamlit_image_comparison import image_comparison
@@ -16,18 +15,13 @@ import streamlit as st
 sql_engine = create_sql_engine()
 WHITE_THRESHOLD = 0.95
 PROBA_THRESHOLD = 0.3
-MODEL_PATH = Path("streamlit/sources/logo_model.pkl")
+MODEL_PATH = "streamlit/sources/logo_model.pkl"
 
 st.title("LogoRecognizer", anchor=False)
 
 
-@st.cache_resource
-def load_model() -> Sequential:
-    with st.spinner("Loading model..."), MODEL_PATH.open("rb") as f:
-        return dill.load(f)  # TODO: change to keras load model
-
-
-logo_model = load_model()
+with st.spinner("Loading model..."):
+    logo_model: Sequential = load_dill_model(MODEL_PATH)
 
 
 def get_team_prediction(image_for_prediction: np.ndarray) -> None:

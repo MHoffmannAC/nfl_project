@@ -7,9 +7,24 @@ import pandas as pd
 import streamlit as st
 
 
+def _disable_keras_clear_session() -> None:
+    """Stop Streamlit from resetting Keras' global state between reruns.
+
+    Streamlit calls keras.backend.clear_session() after every script run of
+    every session. In Keras 3 that replaces the global state of all threads,
+    so a model being unpickled (or predicting) in another session's thread
+    loses its name-scope stack and crashes with "pop from empty list". The
+    models here are cached and never rebuilt, so there is nothing to clear.
+    """
+    import keras  # noqa: PLC0415 # only pay the TensorFlow import when a model loads
+
+    keras.backend.clear_session = lambda *_args, **_kwargs: None
+
+
 @st.cache_resource(show_spinner=False)
 def load_dill_model(path: str) -> Any:  # noqa: ANN401
     """Load a pickled model once per process and share it across sessions."""
+    _disable_keras_clear_session()
     with Path(path).open("rb") as f:
         return dill.load(f)  # noqa: S301 # trusted model files from this repo
 
