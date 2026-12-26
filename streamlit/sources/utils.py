@@ -14,6 +14,22 @@ def load_dill_model(path: str) -> Any:  # noqa: ANN401
         return dill.load(f)  # noqa: S301 # trusted model files from this repo
 
 
+def ensure_user_timezone() -> None:
+    """Store the browser's timezone in st.session_state["user_timezone"].
+
+    The client_timezone component only returns the real value after one rerun,
+    so it is read once more on the run after the first one.
+    """
+    from client_timezone import client_timezone  # noqa: PLC0415 # only pages with times
+
+    if "user_timezone" not in st.session_state:
+        st.session_state["user_timezone"] = client_timezone()
+        st.session_state["user_timezone_rerun"] = True
+    elif st.session_state.get("user_timezone_rerun", False):
+        st.session_state["user_timezone"] = client_timezone()
+        st.session_state["user_timezone_rerun"] = False
+
+
 def is_logged_in() -> bool:
     """True when the user is logged in through `login.py` (streamlit_authenticator)."""
     return bool(st.session_state.get("authentication_status"))

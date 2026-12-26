@@ -1,7 +1,14 @@
 import numpy as np
 import pandas as pd
 import pytz
-from client_timezone import client_timezone
+from sources.constants import (
+    PLACEHOLDER_TEAM_IDS,
+    POSTSEASON_WEEK_NAMES,
+    POSTSEASON_WEEKS,
+    REGULAR_SEASON_WEEKS,
+    TBD_TEAM_IDS,
+    GameStatus,
+)
 from sources.long_queries import query_plays, query_week
 from sources.plots import plot_points, plot_win_probabilities
 from sources.socialmedia import generate_game_stats_posts, generate_top_games_posts
@@ -12,24 +19,16 @@ from sources.sql import (
     update_full_schedule,
     update_running_game,
 )
-from sources.utils import is_logged_in, load_dill_model
+from sources.utils import ensure_user_timezone, is_logged_in, load_dill_model
 
 import streamlit as st
 
 sql_engine = create_sql_engine()
 THRESHOLD = 0.5
-SCHEDULED_GAME = 1
-RUNNING_GAME = 2
-FINISHED_GAME = 3
 
 current_week, current_season, current_game_type = get_current_week()
 
-if "user_timezone" not in st.session_state:
-    st.session_state["user_timezone"] = client_timezone()
-    st.session_state["user_timezone_rerun"] = True
-elif st.session_state.get("user_timezone_rerun", False):
-    st.session_state["user_timezone"] = client_timezone()
-    st.session_state["user_timezone_rerun"] = False
+ensure_user_timezone()
 
 
 st.markdown(
@@ -60,7 +59,7 @@ def _admin_all_games() -> None:
     if st.session_state.get("roles", False) == "admin" and week_concluded:  # noqa: SIM102
         if st.button("Generate Social Media Posts"):
             week_val = (
-                inverse_week_mapping[week] if game_type == "post-season" else week
+                POSTSEASON_WEEK_NAMES[week] if game_type == "post-season" else week
             )
             generate_game_stats_posts(season, week_val, games, teams)
 
@@ -70,7 +69,7 @@ def _admin_top_games() -> None:
     if st.session_state.get("roles", False) == "admin" and week_concluded:  # noqa: SIM102
         if st.button("Generate Social Media Posts"):
             week_val = (
-                inverse_week_mapping[week] if game_type == "post-season" else week
+                POSTSEASON_WEEK_NAMES[week] if game_type == "post-season" else week
             )
             generate_top_games_posts(
                 winners,
@@ -102,7 +101,7 @@ def _render_reload_button(
     game: dict,
 ) -> None:
     with col:
-        if int(game["game_status"]) not in [SCHEDULED_GAME, FINISHED_GAME]:  # noqa: SIM102
+        if int(game["game_status"]) not in [GameStatus.SCHEDULED, GameStatus.FINISHED]:  # noqa: SIM102
             if st.button(":material/sync:", key=f"reload-{game_id}"):
                 with st.spinner(""):
                     update_running_game(game_id, sql_engine, update_status=True)
@@ -125,7 +124,7 @@ def _render_team_names(
 
 
 def _get_plays_if_running(game: dict) -> pd.DataFrame | None:
-    if int(game["game_status"]) > 1:
+    if int(game["game_status"]) != GameStatus.SCHEDULED:
         query = query_plays(game["game_id"])
         return pd.DataFrame(query_db(sql_engine, query))
     return None
@@ -145,9 +144,9 @@ def _render_game_time(
         )
         status = int(game["game_status"])
 
-        if status == SCHEDULED_GAME:
+        if status == GameStatus.SCHEDULED:
             st.subheader(game_date_local)
-        elif status == RUNNING_GAME and plays is not None and not plays.empty:
+        elif status == GameStatus.RUNNING and plays is not None and not plays.empty:
             quarter = {
                 1: "1st Qtr",
                 2: "2nd Qtr",
@@ -156,7 +155,7 @@ def _render_game_time(
                 5: "OT",
             }
             st.subheader(quarter[plays.iloc[-1]["quarter"]])
-        elif status == FINISHED_GAME:
+        elif status == GameStatus.FINISHED:
             st.subheader("Final")
         else:
             st.subheader("-")
@@ -169,8 +168,8 @@ def _render_score(
 ) -> None:
     with col:
         status = int(game["game_status"])
-        if status > 1 and plays is not None and not plays.empty:
-            if status == RUNNING_GAME:
+        if status != GameStatus.SCHEDULED and plays is not None and not plays.empty:
+            if status == GameStatus.RUNNING:
                 score = f"({plays.iloc[-1]['homeScore']}:{plays.iloc[-1]['awayScore']})"
                 st.markdown(
                     f'<b><a href="/prediction?game={game["game_id"]}" style="font-size:1.6em;color:inherit;" target="_self">{score}</a></b>',
@@ -280,10 +279,8 @@ with col1:
         st.session_state["game_type"] = game_type
         st.rerun()
 
-    week_mapping = {"WildCard": 1, "DivRound": 2, "ConfChamp": 3, "SuperBowl": 5}
-    inverse_week_mapping = {v: k for k, v in week_mapping.items()}
     if game_type == "regular-season":
-        week_options = list(range(1, 19))
+        week_options = list(REGULAR_SEASON_WEEKS)
         week = st.selectbox(
             "Week",
             options=week_options,
@@ -292,17 +289,17 @@ with col1:
             else 0,
         )
     else:
-        week_options = list(week_mapping.keys())
+        week_options = list(POSTSEASON_WEEKS)
         week = st.selectbox(
             "Week",
             options=week_options,
-            index=week_options.index(inverse_week_mapping[current_week])
-            if current_week in inverse_week_mapping
+            index=week_options.index(POSTSEASON_WEEK_NAMES[current_week])
+            if current_week in POSTSEASON_WEEK_NAMES
             else 0,
         )
 
     if isinstance(week, str):
-        week = week_mapping[week]
+        week = POSTSEASON_WEEKS[week]
 with col3:
     if st.button(
         "Update all standings",
@@ -327,7 +324,8 @@ def load_teams() -> pd.DataFrame:
     return pd.DataFrame(
         query_db(
             sql_engine,
-            "SELECT * FROM teams WHERE team_id NOT IN (-2, -1, 31, 32, 38);",
+            "SELECT * FROM teams WHERE team_id <> ALL(:placeholder_ids);",
+            placeholder_ids=PLACEHOLDER_TEAM_IDS,
         ),
     )
 
@@ -336,7 +334,7 @@ games = load_games()
 teams = load_teams()
 
 week_concluded = bool(games) and all(
-    int(game["game_status"]) == FINISHED_GAME for game in games
+    int(game["game_status"]) == GameStatus.FINISHED for game in games
 )
 if week_concluded:
     choice = st.segmented_control(
@@ -408,11 +406,11 @@ if choice == "All games":
             for team in bye_teams:
                 st.subheader(team)
     else:
-        tbd_ids = {-1, -2}
         if st.session_state["update_schedule"]:
             games = load_games()
         missing_matchups = any(
-            game.get("home_team_id") in tbd_ids or game.get("away_team_id") in tbd_ids
+            game.get("home_team_id") in TBD_TEAM_IDS
+            or game.get("away_team_id") in TBD_TEAM_IDS
             for game in games
         )
         if missing_matchups:
